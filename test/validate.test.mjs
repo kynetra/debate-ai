@@ -169,7 +169,7 @@ test('scores referencing a criterion that was never frozen are rejected', () => 
         payload({ scores: { author_proposal: { reversibility: 5, elegance: 9 } } }),
         meta()
       ),
-    (err) => /unknown criterion 'elegance'/.test(err.message)
+    (err) => /unknown criterion key\(s\) 'elegance'/.test(err.message)
   )
 })
 

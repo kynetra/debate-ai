@@ -24,6 +24,14 @@ export function check() {
   return { ok: true, models: result.stdout.split('\n').map((m) => m.trim()).filter(Boolean) }
 }
 
+/**
+ * Windows caps an entire command line at 32767 characters, and `--print` needs
+ * its value as an argv element -- it rejects an empty flag, so stdin is not an
+ * option. Checked here so an oversized prompt reports what it is instead of
+ * surfacing as a bare ENAMETOOLONG from spawn.
+ */
+const ARGV_LIMIT = 32_000
+
 export function call({ prompt, schemaPath, config, repoDir }) {
   const args = [
     '--model', config.model,
@@ -36,6 +44,17 @@ export function call({ prompt, schemaPath, config, repoDir }) {
     '-p', prompt,
   ]
 
+  const commandLength = args.reduce((n, a) => n + a.length + 3, 'agy'.length)
+  if (commandLength > ARGV_LIMIT) {
+    throw new ProviderError(
+      `the command line would be ${commandLength} characters, over the ${ARGV_LIMIT} limit ` +
+        `(the prompt alone is ${prompt.length}). agy --print cannot take the prompt on stdin, ` +
+        `so the prompt has to be shortened.`,
+      null,
+      { reachedProvider: false }
+    )
+  }
+
   const result = spawnSync('agy', args, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -43,7 +62,11 @@ export function call({ prompt, schemaPath, config, repoDir }) {
 
   const raw = (result.stdout ?? '') + (result.stderr ? `\n[stderr]\n${result.stderr}` : '')
 
-  if (result.error) throw new ProviderError(`could not run agy: ${result.error.message}`, raw)
+  // A spawn failure means the process never started, so no quota was spent.
+  if (result.error)
+    throw new ProviderError(`could not run agy: ${result.error.message}`, raw, {
+      reachedProvider: false,
+    })
   if (!result.stdout?.trim()) throw new ProviderError(`agy returned nothing (exit ${result.status})`, raw)
 
   let envelope
@@ -99,9 +122,11 @@ function normalizeUsage(usage) {
 }
 
 export class ProviderError extends Error {
-  constructor(message, raw) {
+  constructor(message, raw, { reachedProvider = true } = {}) {
     super(message)
     this.name = 'ProviderError'
     this.raw = raw
+    /** False when the process never started, so the failure cost no quota. */
+    this.reachedProvider = reachedProvider
   }
 }

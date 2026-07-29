@@ -35,10 +35,12 @@ function yardstick({ constraints, criteria, candidates, evidence_policy }) {
 
 These were fixed before any proposal existed and cannot change. Argue within them.
 
-${criteria.map((c) => `- \`${c.key}\` — ${c.label} (weight ${c.weight})`).join('\n')}
+${criteria.map((c) => `- ${c.key} — ${c.label} (weight ${c.weight})`).join('\n')}
 
 Score every candidate on every criterion, 0–10, using those exact keys.
-Candidates you must score: ${candidates.map((c) => `\`${c}\``).join(', ')}.
+Candidates you must score: ${candidates.join(', ')}.
+The keys are written above WITHOUT quotes or backticks; use them exactly as shown. Adding
+any decoration around a key makes the turn unparseable.
 Do not compute totals; the engine applies the weights.
 
 ${
@@ -91,20 +93,53 @@ Score only \`critic_proposal\`; the author's does not exist.
 Leave \`objections\` empty: there is nothing to object to yet.`
 }
 
-export function critiquePrompt({
-  context,
-  subject,
-  criteria,
-  constraints,
-  candidates,
-  evidence_policy,
-  language,
-  round,
-  maxRounds,
-  turns,
-  openObjections,
-  shape,
-}) {
+/**
+ * The prompt has to fit in one command-line argument.
+ *
+ * `agy --print` requires its value as an argv element -- it does not read the
+ * prompt from stdin or a file -- and Windows caps an entire command line at
+ * 32767 characters. A round-2 prompt that injects every turn's full proposal
+ * blew straight through it. So the prompt is built in decreasing fidelity until
+ * it fits, and superseded proposals are the first thing to go: an amended
+ * proposal makes the draft it replaced dead weight.
+ */
+const PROMPT_MAX_CHARS = 26_000
+
+export function critiquePrompt(input) {
+  const full = buildCritiquePrompt(input, { proposals: 'all' })
+  if (full.length <= PROMPT_MAX_CHARS) return full
+
+  const latestOnly = buildCritiquePrompt(input, { proposals: 'latest' })
+  if (latestOnly.length <= PROMPT_MAX_CHARS) return latestOnly
+
+  const trimmed = buildCritiquePrompt(input, { proposals: 'latest', maxProposalChars: 8_000 })
+  if (trimmed.length <= PROMPT_MAX_CHARS) return trimmed
+
+  throw new Error(
+    `the round ${input.round} prompt is ${trimmed.length} characters and will not fit in a ` +
+      `command-line argument (limit ${PROMPT_MAX_CHARS}).\n` +
+      `The subject or the proposals are too large for a debate of this depth. Close this run ` +
+      `and start a narrower one, or lower --rounds.`
+  )
+}
+
+function buildCritiquePrompt(
+  {
+    context,
+    subject,
+    criteria,
+    constraints,
+    candidates,
+    evidence_policy,
+    language,
+    round,
+    maxRounds,
+    turns,
+    openObjections,
+    shape,
+  },
+  options
+) {
   return `${preamble({ language })}
 
 This is round ${round} of at most ${maxRounds}.
@@ -120,7 +155,7 @@ ${yardstick({ constraints, criteria, candidates, evidence_policy })}
 
 # The debate so far
 
-${renderTurns(turns)}
+${renderTurns(turns, options)}
 
 ${renderLedger(openObjections)}
 
@@ -146,13 +181,28 @@ was trying to do.`
   consensus; "agree" is not how you end the conversation politely.`
 }
 
-function renderTurns(turns) {
+function renderTurns(turns, { proposals = 'all', maxProposalChars = null } = {}) {
   if (turns.length === 0) return '_(nothing yet)_'
+
+  // The last turn in which each side stated a proposal. Anything earlier has
+  // been superseded and only its summary, concessions and objections still
+  // carry information.
+  const newest = new Map()
+  for (const turn of turns) {
+    if (turn.proposal) newest.set(turn.author, turn.seq)
+  }
+  const keepProposal = (turn) =>
+    Boolean(turn.proposal) && (proposals === 'all' || newest.get(turn.author) === turn.seq)
+
   return turns
     .map((turn) => {
       const parts = [`### Round ${turn.round} — ${turn.author} (${turn.role}, verdict: ${turn.verdict})`]
       parts.push(turn.summary)
-      if (turn.proposal) parts.push(`\n**Proposal:**\n\n${turn.proposal}`)
+      if (keepProposal(turn)) {
+        parts.push(`\n**Proposal:**\n\n${clip(turn.proposal, maxProposalChars)}`)
+      } else if (turn.proposal) {
+        parts.push(`\n_(this proposal was superseded by a later one from ${turn.author}.)_`)
+      }
       if (turn.concessions?.length)
         parts.push(`\n**Conceded:** ${turn.concessions.map((c) => `\n- ${c}`).join('')}`)
       if (turn.objections?.length)
@@ -170,6 +220,11 @@ function renderTurns(turns) {
       return parts.join('\n')
     })
     .join('\n\n')
+}
+
+function clip(text, maxChars) {
+  if (!maxChars || text.length <= maxChars) return text
+  return `${text.slice(0, maxChars)}\n\n_(truncated to fit the prompt; the full text is in the debate directory.)_`
 }
 
 function renderLedger(openObjections) {

@@ -30,7 +30,10 @@ export const EVIDENCE_POLICIES = {
   },
 }
 
-const LOCATION = /^([^\s:]+?)(?::(\d+(?:-\d+)?))?$/
+// `:42`, `:42-50`, and the `:L42` / `:line 42` forms models reach for anyway.
+// Rejecting a line number over its prefix costs a whole retry call and teaches
+// nothing, so the shapes are accepted and normalized instead.
+const LOCATION = /^([^\s:]+?)(?::(?:[Ll](?:ine)?\s*)?(\d+(?:-\d+)?))?$/
 
 /**
  * `path/to/file.ext:42`, `file.md:10-14`, or just `file.md`.
@@ -41,8 +44,27 @@ const LOCATION = /^([^\s:]+?)(?::(\d+(?:-\d+)?))?$/
  * turn the `local` policy back into the hand-waving it exists to stop.
  */
 function looksLikeLocation(text) {
-  const match = LOCATION.exec(text)
-  return Boolean(match) && /[./\\]/.test(match[1])
+  return normalizeLocation(text) !== null
+}
+
+/** @returns {string|null} `path:line` in canonical form, or null if it is not a location */
+export function normalizeLocation(text) {
+  const match = LOCATION.exec(text ?? '')
+  if (!match || !/[./\\]/.test(match[1])) return null
+  return match[2] ? `${match[1]}:${match[2]}` : match[1]
+}
+
+/**
+ * Strips backticks and quotes a model wrapped around an identifier.
+ *
+ * Earned from a real run: the prompt listed criterion keys as `` `key` `` for
+ * readability and the model copied them verbatim, backticks included, so every
+ * score was rejected over formatting. The prompt no longer decorates them, and
+ * this forgives it anyway -- the alternative is burning a call to punish a
+ * cosmetic mistake.
+ */
+export function undecorate(key) {
+  return String(key).replace(/^[`'"\s]+|[`'"\s]+$/g, '')
 }
 
 export class TurnRejected extends Error {
@@ -115,7 +137,20 @@ export function acceptTurn(payload, meta) {
 function strip(payload) {
   const { round, author, seq, ...rest } = payload
   if (Array.isArray(rest.objections)) {
-    rest.objections = rest.objections.map(({ id, demoted_by_validator, ...objection }) => objection)
+    rest.objections = rest.objections.map(({ id, demoted_by_validator, ...objection }) => ({
+      ...objection,
+      ...(objection.location ? { location: normalizeLocation(objection.location) ?? objection.location } : {}),
+    }))
+  }
+  if (rest.scores && typeof rest.scores === 'object') {
+    rest.scores = Object.fromEntries(
+      Object.entries(rest.scores).map(([candidate, perCriterion]) => [
+        undecorate(candidate),
+        perCriterion && typeof perCriterion === 'object'
+          ? Object.fromEntries(Object.entries(perCriterion).map(([k, v]) => [undecorate(k), v]))
+          : perCriterion,
+      ])
+    )
   }
   return rest
 }
@@ -159,6 +194,11 @@ function checkScores(scores, criteria, candidates) {
   const validKeys = new Set(criteria.map((c) => c.key))
   const validCandidates = new Set(candidates)
 
+  // One error per candidate, listing every bad key once. The naive version
+  // emitted the full "the frozen criteria are: …" list per offending key, which
+  // in a real run produced 2.5KB of near-identical text -- and since rejections
+  // are echoed back in the repair prompt, that bloat is what pushed the next
+  // attempt past the command-line limit. Verbose errors are not free.
   for (const [candidate, perCriterion] of Object.entries(scores)) {
     if (validCandidates.size > 0 && !validCandidates.has(candidate)) {
       errors.push(
@@ -166,12 +206,13 @@ function checkScores(scores, criteria, candidates) {
       )
       continue
     }
-    for (const key of Object.keys(perCriterion)) {
-      if (!validKeys.has(key))
-        errors.push(
-          `scores.${candidate}: unknown criterion '${key}'. The frozen criteria are: ${[...validKeys].join(', ')}`
-        )
-    }
+    const unknown = Object.keys(perCriterion).filter((key) => !validKeys.has(key))
+    if (unknown.length > 0)
+      errors.push(
+        `scores.${candidate}: unknown criterion key(s) ${unknown.map((k) => `'${k}'`).join(', ')}. ` +
+          `Use exactly: ${[...validKeys].join(', ')}`
+      )
+
     const absent = [...validKeys].filter((k) => perCriterion[k] == null)
     if (absent.length > 0 && absent.length < validKeys.size)
       errors.push(`scores.${candidate}: partial scorecard, missing ${absent.join(', ')}`)

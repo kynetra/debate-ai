@@ -79,12 +79,15 @@ async function askCritic({ provider, prompt, state, paths, config, meta, rawPath
         repoDir: CWD,
       })
     } catch (err) {
-      state.calls_used += 1
+      // Only charge budget for calls that actually reached the provider. A
+      // spawn failure consumed no quota, and pretending otherwise overstates
+      // what the debate cost.
+      if (err.reachedProvider !== false) state.calls_used += 1
       lastError = err
       if (err.raw) writeFileSync(`${rawPath}.${attempt}.raw`, err.raw, 'utf8')
       busAppend(paths, { event: 'provider_error', attempt, detail: err.message })
       attempt += 1
-      currentPrompt = `${prompt}\n\n## Your previous attempt failed\n\n${err.message}\n\nReturn only the JSON object required by the schema.`
+      currentPrompt = repairPrompt(prompt, [err.message])
       continue
     }
 
@@ -99,12 +102,27 @@ async function askCritic({ provider, prompt, state, paths, config, meta, rawPath
       lastError = err
       busAppend(paths, { event: 'turn_rejected', attempt, detail: err.errors })
       attempt += 1
-      currentPrompt = `${prompt}\n\n## Your previous attempt was rejected\n\n${err.errors
-        .map((e) => `- ${e}`)
-        .join('\n')}\n\nFix exactly these and return only the JSON object.`
+      currentPrompt = repairPrompt(prompt, err.errors)
     }
   }
   throw new Error(`the critic could not produce a valid turn after ${attempt} attempt(s).\n${lastError?.message ?? ''}`)
+}
+
+/**
+ * A repair prompt must not be materially larger than the prompt it repairs.
+ * The first version appended the raw rejection list, which on a verbose failure
+ * added kilobytes and pushed the retry past the command-line limit -- the retry
+ * then failed for a completely different reason than the original.
+ */
+const REPAIR_BUDGET = 1_200
+
+function repairPrompt(prompt, messages) {
+  const unique = [...new Set(messages)]
+  let block = unique.map((m) => `- ${m}`).join('\n')
+  if (block.length > REPAIR_BUDGET) {
+    block = `${block.slice(0, REPAIR_BUDGET)}\n- (…${unique.length} problem(s) in total)`
+  }
+  return `${prompt}\n\n## Your previous attempt was rejected\n\n${block}\n\nFix exactly these and return only the JSON object.`
 }
 
 function addUsage(a = {}, b = {}) {

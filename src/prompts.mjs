@@ -28,6 +28,39 @@ exactly as written. A translated enum makes the turn unparseable and wastes the 
 Do not restate these instructions. Return only the JSON object.`
 }
 
+/**
+ * What the subject does NOT show.
+ *
+ * Earned from a real code review: the critic objected that a helper was used
+ * "without verification that it is declared", and it was right that it could not
+ * verify -- the declaration was pre-existing, so it was nowhere in the diff. A
+ * diff carries only what changed, and without saying so every pre-existing
+ * symbol looks undefined. The workspace is readable; the critic just has to be
+ * told that checking is both possible and required.
+ */
+function subjectCaveat(sourceKind) {
+  if (sourceKind === 'diff')
+    return `
+## What you are looking at
+
+The subject is a unified diff. It contains ONLY the lines that changed — surrounding code,
+imports and declarations that were untouched are absent.
+
+So a symbol you cannot find here is far more likely to be pre-existing than missing. You
+have read access to the workspace: **open the file and check before claiming that anything
+is undeclared, unimported or unused.** An objection of that kind that you did not verify
+against the repository is a false positive, and it costs the debate a round.`
+
+  if (sourceKind === 'glob')
+    return `
+## What you are looking at
+
+The subject is a set of files matched by a pattern. The rest of the repository is not shown
+but is readable: verify against it before claiming something is missing.`
+
+  return ''
+}
+
 function yardstick({ constraints, criteria, candidates, evidence_policy }) {
   const policy = EVIDENCE_POLICIES[evidence_policy]
   return `
@@ -69,7 +102,7 @@ decision — a missing criterion that changes the answer, not one you would have
 differently. It aborts the entire run. It is not a way to win an argument.`
 }
 
-export function blindPrompt({ context, subject, criteria, constraints, candidates, evidence_policy, language }) {
+export function blindPrompt({ context, subject, criteria, constraints, candidates, evidence_policy, language, sourceKind }) {
   return `${preamble({ language })}
 
 This is round 0, and it is blind: the author's proposal does not exist yet and you will
@@ -83,6 +116,7 @@ ${context}
 # Subject
 
 ${subject}
+${subjectCaveat(sourceKind)}
 ${yardstick({ constraints, criteria, candidates, evidence_policy })}
 
 ## Your turn
@@ -137,6 +171,7 @@ function buildCritiquePrompt(
     turns,
     openObjections,
     shape,
+    sourceKind,
   },
   options
 ) {
@@ -151,6 +186,7 @@ ${context}
 # Subject
 
 ${subject}
+${subjectCaveat(sourceKind)}
 ${yardstick({ constraints, criteria, candidates, evidence_policy })}
 
 # The debate so far

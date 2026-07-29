@@ -19,9 +19,11 @@ export class SubjectTooLarge extends Error {
     super(
       `the subject is too large: ${actual}.\n` +
         `Limit: ${limits.subject_max_lines} lines / ${limits.subject_max_bytes} bytes.\n` +
-        `A debate against ${what} produces generalities, not verifiable objections. Narrow it:\n` +
+        `A debate against ${what} produces generalities, not verifiable objections, and the ` +
+        `subject has to fit inside every prompt. Narrow it:\n` +
+        `  - add a pathspec: --source "diff:main..HEAD -- src/payments"\n` +
         `  - one module or one layer instead of the whole tree\n` +
-        `  - the diff of a single commit range rather than a long-lived branch\n` +
+        `  - a single commit range rather than a long-lived branch\n` +
         `  - the section of the document actually in question`
     )
     this.name = 'SubjectTooLarge'
@@ -125,13 +127,23 @@ function gather(source, cwd) {
   }
 }
 
-function gitDiff(range, cwd) {
-  const result = spawnSync('git', ['diff', '--no-color', range], { cwd, encoding: 'utf8' })
+/**
+ * The spec is split on whitespace, so a pathspec works:
+ *
+ *   diff:main..HEAD
+ *   diff:main..HEAD -- src/payments
+ *
+ * Narrowing to the part of a branch actually in question is usually the
+ * difference between a reviewable subject and one too large to debate at all.
+ */
+function gitDiff(spec, cwd) {
+  const parts = spec.split(/\s+/).filter(Boolean)
+  const result = spawnSync('git', ['diff', '--no-color', ...parts], { cwd, encoding: 'utf8' })
   if (result.error) throw new Error(`git is required for a diff: subject: ${result.error.message}`)
   if (result.status !== 0)
-    throw new Error(`git diff ${range} failed:\n${result.stderr?.trim() || '(no output)'}`)
+    throw new Error(`git diff ${spec} failed:\n${result.stderr?.trim() || '(no output)'}`)
   if (!result.stdout.trim())
-    throw new Error(`git diff ${range} is empty — there is nothing to review.`)
+    throw new Error(`git diff ${spec} is empty — there is nothing to review.`)
   return result.stdout
 }
 

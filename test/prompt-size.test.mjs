@@ -104,6 +104,20 @@ test('the prompt no longer decorates criterion keys', () => {
   assert.match(prompt, /- correctness — Correctness \(weight 60\)/)
 })
 
+test('a diff subject warns that unchanged context is absent', () => {
+  // From a real code review: the critic objected that a helper was used "without
+  // verification that it is declared". It could not verify -- the declaration was
+  // pre-existing, so it appeared nowhere in the diff. Without saying so, every
+  // pre-existing symbol looks undefined and costs the debate a round.
+  const forDiff = critiquePrompt({ ...promptInput([turn(1, 'critic', { proposal: 'p' })]), sourceKind: 'diff' })
+  assert.match(forDiff, /ONLY the lines that changed/)
+  assert.match(forDiff, /open the file and check before claiming/)
+  assert.match(forDiff, /far more likely to be pre-existing than missing/)
+
+  const forText = critiquePrompt({ ...promptInput([turn(1, 'critic', { proposal: 'p' })]), sourceKind: 'text' })
+  assert.doesNotMatch(forText, /lines that changed/, 'the caveat is meaningless for a text subject')
+})
+
 test('a location written as :L160 is accepted and normalized', () => {
   const turn = acceptTurn(
     {

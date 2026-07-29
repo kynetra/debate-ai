@@ -274,6 +274,7 @@ async function cmdBlind(flags) {
     candidates: candidatesFor(state.shape),
     evidence_policy: state.evidence_policy,
     language: state.language,
+    sourceKind: parseSource(state.subject?.source ?? 'text:').kind,
   })
 
   state.seq += 1
@@ -378,6 +379,7 @@ async function cmdTurn(flags) {
     candidates: candidatesFor(state.shape),
     evidence_policy: state.evidence_policy,
     language: state.language,
+    sourceKind: parseSource(state.subject?.source ?? 'text:').kind,
     round,
     maxRounds: state.max_rounds,
     turns,

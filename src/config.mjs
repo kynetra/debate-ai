@@ -18,11 +18,17 @@ export const DEFAULTS = {
   /** 'auto' reads the language of context.md. */
   output_language: 'auto',
   /**
-   * A debate against 200 files produces generalities, not verifiable
-   * objections. Past these, init fails and suggests how to narrow.
+   * The subject travels inside every prompt, and a prompt has to fit in one
+   * command-line argument. These are deliberately well under that ceiling so
+   * `init` refuses early with advice rather than letting a debate start and then
+   * making every round impossible -- which is what the previous 80KB allowed: a
+   * 48KB diff passed init and then no turn could ever be built.
+   *
+   * Truncating the subject instead was the wrong fix. A critic reviewing half a
+   * diff while the record says it reviewed all of it is worse than a refusal.
    */
-  subject_max_bytes: 80_000,
-  subject_max_lines: 2_000,
+  subject_max_bytes: 16_000,
+  subject_max_lines: 600,
 }
 
 const ENV_MAP = {

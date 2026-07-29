@@ -148,7 +148,13 @@ failure.
   criteria. They cannot be changed inside a run.
 
 The output the user actually keeps is the table of objections, including the discarded
-ones and why. Say where the file is; do not paste it whole.
+ones and why.
+
+**Always end by giving the absolute path to `decision.md`, on its own line.** `close`
+prints it, but repeat it in your own closing message: the user has to be able to open the
+document and read it in full without asking where it went, and a relative path is useless
+once the shell has moved on. Summarize what was decided and what is still open, then give
+the path. Do not paste the whole document.
 
 ## Working state
 

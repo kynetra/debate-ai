@@ -458,14 +458,92 @@ function cmdClose(flags) {
   writeJsonAtomic(paths.result, buildResult({ state, ledger, convergence, decisionPath, turns }))
   busAppend(paths, { event: 'close', status: convergence.status })
 
-  console.log(`decision: ${decisionPath}`)
-  console.log(`result:   ${paths.result}`)
-  console.log(`status:   ${convergence.status}`)
-  for (const reason of convergence.reasons ?? []) console.log(`  - ${reason}`)
-  console.log(`cost:     ${state.calls_used} call(s), ${state.usage?.total_tokens ?? 0} tokens`)
+  printSummary({ state, paths, ledger, convergence, decisionPath })
 
   // Loud failure on purpose: this is what lets the debate gate something.
   process.exit(convergence.status === 'agreed' ? 0 : 2)
+}
+
+/**
+ * The closing summary.
+ *
+ * Every path is absolute so it can be opened straight from the terminal without
+ * working out where the debate ran -- the working directory is not necessarily
+ * where the reader is, and `decision.md` is the whole point of the run. The
+ * counts are here too so the document does not have to be opened just to learn
+ * whether anything is still unresolved.
+ */
+const clamp = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
+
+function printSummary({ state, paths, ledger, convergence, decisionPath }) {
+  const rule = '─'.repeat(74)
+  const row = (label, value) => console.log(`  ${label.padEnd(13)}${value}`)
+
+  console.log(`\n${rule}`)
+  console.log(`  DEBATE CLOSED — ${convergence.status.toUpperCase()}`)
+  console.log(`${rule}\n`)
+
+  row('decision', decisionPath)
+  row('result', paths.result)
+  row('trace', paths.bus)
+  row('turns', paths.rounds)
+  console.log()
+
+  row('subject', clamp(state.subject?.source ?? '—', 88))
+  row('shape', `${state.shape}${' '.repeat(Math.max(1, 15 - state.shape.length))}rounds     ${state.round}/${state.max_rounds}`)
+  row(
+    'evidence',
+    `${state.evidence_policy}${' '.repeat(Math.max(1, 15 - state.evidence_policy.length))}calls      ` +
+      `${state.calls_used}/${state.budget}  (${state.usage?.total_tokens ?? 0} tokens)`
+  )
+  console.log()
+
+  const c = ledger.counts
+  row(
+    'objections',
+    `${c.total} raised · ${c.resolved} resolved · ${c.demoted} demoted · ${c.open_blockers} open blocker(s)`
+  )
+
+  const board = Object.entries(ledger.scores ?? {}).filter(
+    ([, s]) => s.author_total != null || s.critic_total != null
+  )
+  if (board.length > 0) {
+    console.log()
+    board.forEach(([candidate, s], i) => {
+      row(
+        i === 0 ? 'scores' : '',
+        `${candidate.padEnd(20)}author ${String(s.author_total ?? '—').padStart(3)}   critic ${String(s.critic_total ?? '—').padStart(3)}`
+      )
+    })
+  }
+
+  if (convergence.reasons?.length > 0) {
+    console.log()
+    convergence.reasons.forEach((reason, i) => row(i === 0 ? 'why not' : '', reason))
+  }
+
+  // Anything left open is what the reader has to act on, so it is named here
+  // rather than left for them to find in the table.
+  if (ledger.openBlockers.length > 0) {
+    console.log()
+    ledger.openBlockers.forEach((o, i) =>
+      row(i === 0 ? 'BLOCKERS' : '', `${o.id} [${o.author}] ${clamp(o.claim, 88)}`)
+    )
+  }
+
+  // Non-blocking but still open: they did not stop the decision, and they are
+  // exactly the kind of thing that gets lost if nobody names it.
+  const lingering = ledger.objections.filter((o) => !o.resolved && o.severity !== 'blocker')
+  if (lingering.length > 0) {
+    console.log()
+    lingering.forEach((o, i) =>
+      row(i === 0 ? 'still open' : '', `${o.id} [${o.severity}] ${clamp(o.claim, 88)}`)
+    )
+  }
+
+  console.log(`\n${rule}`)
+  console.log(`  Read it: ${decisionPath}`)
+  console.log(`${rule}\n`)
 }
 
 async function cmdDoctor(flags) {

@@ -143,7 +143,10 @@ test('produce: a full debate reaches agreement and exits 0', () => {
 
     const close = run(dir, ['close'])
     assert.equal(close.code, 0, close.out + close.err)
-    assert.match(close.out, /status:\s+agreed/)
+    assert.match(close.out, /DEBATE CLOSED — AGREED/)
+    // The path is the point of the summary: the reader must be able to open the
+    // document without working out where the debate ran.
+    assert.match(close.out, /Read it: .+decision\.md/)
 
     const result = JSON.parse(readFileSync(join(dir, '.debate', SLUG, 'result.json'), 'utf8'))
     assert.equal(result.status, 'agreed')
@@ -170,8 +173,9 @@ test('produce: an unresolved blocker escalates and exits 2, even when the author
 
     const close = run(dir, ['close'])
     assert.equal(close.code, 2, 'the gate must fail loudly')
-    assert.match(close.out, /status:\s+escalated/)
-    assert.match(close.out, /1 unresolved blocker/)
+    assert.match(close.out, /DEBATE CLOSED — ESCALATED/)
+    assert.match(close.out, /1 open blocker\(s\)/)
+    assert.match(close.out, /BLOCKERS\s+critic-r1-01/, 'an open blocker must be named in the summary')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

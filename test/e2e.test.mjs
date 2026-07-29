@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -242,6 +242,53 @@ test('validate: the subject is snapshotted, so later edits cannot move the targe
     writeFileSync(doc, '# Onboarding\n\nCompletely different content.\n')
     const snapshot = readFileSync(join(dir, '.debate', SLUG, 'subject', 'process.md'), 'utf8')
     assert.match(snapshot, /Step one/, 'the debate must keep arguing about what it snapshotted')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Found by reading the exit codes rather than the output: `debate --help` printed
+// the usage and exited 1, because the branch keyed off the positional command and
+// `--help` never carries one. A human never notices; a `help:` target in a
+// Makefile fails the build.
+test('--help is a served request; only a bare invocation is a usage error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'debate-help-'))
+  try {
+    const help = run(dir, ['--help'])
+    assert.equal(help.code, 0, `--help must exit 0\n${help.err}`)
+    assert.match(help.out, /debate init --shape/)
+
+    // Still true when a command is present -- asking for help is never a failure.
+    assert.equal(run(dir, ['status', '--help']).code, 0)
+
+    // And a bare invocation stays an error: there was no request to serve.
+    const bare = run(dir, [])
+    assert.equal(bare.code, 1, 'no command at all is still a usage error')
+    assert.match(bare.out, /debate init --shape/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Found while documenting the flag: `--evidence externa` -- a typo for `external`
+// -- was accepted by init, printed as "evidence policy: externa" as though it meant
+// something, and then killed the run at the first submit with `unknown evidence
+// policy`. That is after freeze, so the criteria written by hand were already lost
+// to the re-init. The check belongs next to --shape's, before anything is written.
+test('init rejects an unknown evidence policy instead of dying after the criteria are frozen', () => {
+  const dir = project([CRITIC_CRITIQUE])
+  try {
+    writeFileSync(join(dir, 'plan.md'), '# Plan\n\nSomething.\n')
+    const init = run(dir, [
+      'init', '--slug', SLUG, '--shape', 'validate', '--source', 'file:plan.md',
+      '--evidence', 'externa',
+    ])
+    assert.equal(init.code, 1, 'a misspelled policy must not start a run')
+    assert.match(init.err, /--evidence must be one of/)
+    assert.match(init.err, /external/, 'the error has to name the accepted values')
+
+    // A refused init leaves nothing behind at all -- not even the home directory.
+    assert.equal(existsSync(join(dir, '.debate')), false, 'a refused init must not write')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

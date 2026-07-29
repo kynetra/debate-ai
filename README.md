@@ -1,59 +1,61 @@
 # debate
 
-Somete cualquier sujeto —un diseño, un documento, un diff— a un debate contradictorio
-entre dos modelos de familias distintas, bajo un protocolo determinista, y produce un
-documento de decisión con las objeciones y su resolución.
+**English** · [Español](README.es.md)
 
-> **Estado: v0.1.2 — funciona, poco rodaje.** Dos debates reales convergieron contra
-> Gemini 3.1 Pro vía Antigravity CLI: una decisión de arquitectura de pagos en .NET y una
-> de sincronización offline en Flutter. 58 tests, sin dependencias, instalado y verificado
-> como plugin.
+Submit any subject — a design, a document, a diff — to an adversarial debate between two
+models from different families, under a deterministic protocol, and get a decision document
+with the objections and how each one was resolved.
+
+> **Status: v0.1.3 — it works, low mileage.** Three real debates converged against Gemini
+> 3.1 Pro via Antigravity CLI: a .NET payments architecture decision, an offline-sync
+> decision in Flutter, and a code review of this repo's own chronology code. 67 tests, zero
+> dependencies, installed and verified as a plugin.
 >
-> Lo que todavía no tiene es kilometraje. **Una sola contraparte probada** (`agy`). El
-> camino `validate --source diff:` —el code review— no se ha ejercitado contra el proveedor
-> real. Y usarlo en serio encontró 12 defectos en dos sesiones, así que asumí que quedan
-> más: si algo falla, lo más probable es que sea en un camino que nadie recorrió todavía.
+> What it doesn't have yet is mileage. **One counterpart tested** (`agy`). The `file:` and
+> `glob:` subject sources have only ever run against the mock provider. And using it for
+> real found 12 defects across two sessions — each fixed with a regression test — so assume
+> more are left: if something breaks, it is most likely on a path nobody has walked yet.
 
 ---
 
-## El problema
+## The problem
 
-Pedirle a un modelo que revise su propia propuesta no sirve: si le pasás tu diseño y le
-preguntás si es bueno, te dice que sí. Poner dos modelos a "debatir" sin estructura no
-sirve tampoco: convergen educadamente en tres turnos y te devuelven un consenso
-fabricado que no vale más que la respuesta de uno solo.
+Asking a model to review its own proposal is useless: hand it your design, ask whether it's
+good, and it says yes. Putting two models in a "debate" with no structure is useless too:
+they politely converge in three turns and hand you a manufactured consensus worth no more
+than one model's answer.
 
-`debate` ataca las dos cosas con la misma idea: **sacar del modelo todas las decisiones
-que un modelo no debería tomar.**
+`debate` attacks both with the same idea: **take away from the models every decision a
+model should not be making.**
 
-| Determinista (el motor) | Probabilístico (los modelos) |
+| Deterministic (the engine) | Probabilistic (the models) |
 |---|---|
-| Transiciones de estado y número de ronda | Contenido de propuestas y objeciones |
-| Cortes duros: rondas, presupuesto, timeout | Ponderación cualitativa de criterios |
-| Validación de esquema de cada turno | Investigación y búsqueda de evidencia |
-| Admisibilidad de cada objeción | Redacción del documento |
-| Condición de convergencia | — |
-| Aritmética del puntaje | — |
+| State transitions and round number | Content of proposals and objections |
+| Hard stops: rounds, budget, timeout | Qualitative weighing of criteria |
+| Schema validation of every turn | Research and evidence gathering |
+| Admissibility of every objection | Writing the document |
+| Convergence condition | — |
+| Score arithmetic | — |
 
-**Ningún modelo decide si el debate terminó.** Eso lo decide el motor leyendo los
-artefactos en disco. Un loop que siempre converge está roto, y un loop cuyo criterio de
-parada lo evalúa un LLM siempre converge.
+**No model decides whether the debate is over.** The engine decides that, by reading the
+artifacts on disk. A loop that always converges is broken, and a loop whose stopping
+criterion is evaluated by an LLM always converges.
 
 ---
 
-## Cómo funciona
+## How it works
 
-Dos formas de debate. El motor no conoce ningún dominio: no sabe qué es una decisión de
-arquitectura, ni un code review, ni un documento de proceso.
+Two shapes of debate. The engine knows no domain: it has no idea what an architecture
+decision is, or a code review, or a process document.
 
-| Forma | Cuándo | Ronda 0 |
+| Shape | When | Round 0 |
 |---|---|---|
-| `produce` | no existe artefacto, hay que crearlo | ambos proponen **a ciegas** y se converge |
-| `validate` | ya hay algo sobre la mesa | el crítico lo ataca, el autor defiende o enmienda |
+| `produce` | there is no artifact yet, it has to be created | both propose **blind**, then converge |
+| `validate` | something is already on the table | the critic attacks it, the author defends or amends |
 
-El sujeto es simplemente material, y lo único que varía es cómo se recoge —
-`text:`, `file:`, `diff:`, `glob:`. Recogerlo es determinista: lo hace el motor, no un
-modelo.
+The subject is simply material, and the only thing that varies is how it gets collected —
+`text:`, `file:`, `diff:`, `glob:`. Collecting it is deterministic: the engine does it, not
+a model.
 
 ```
               produce                         validate
@@ -64,10 +66,10 @@ modelo.
             criteria_frozen                 criteria_frozen
                   │                               │
       blind ──────▼                               │
-               sealed    ← r0 del crítico,        │
-                  │        sellada                │
+               sealed    ← critic's r0,           │
+                  │        sealed                 │
      submit ──────▼                               │
-              revealed   ← se libera              │
+              revealed   ← released               │
                   │                               │
                   └──────────────┬────────────────┘
                                  ▼
@@ -80,309 +82,358 @@ modelo.
                               closed
 ```
 
-Cada subcomando es una transición: lee el estado del disco, verifica que sea legal, hace
-su trabajo, escribe y termina. Un comando en un estado ilegal falla sin efecto. No hay
-loop, no hay proceso de fondo, no hay memoria fuera de los archivos.
+Every subcommand is one transition: it reads the state from disk, checks that it is legal,
+does its work, writes, and exits. A command run in an illegal state fails with no effect.
+There is no loop, no background process, no memory outside the files.
 
-### La ronda 0 a ciegas
+### The blind round 0
 
-En `produce`, el crítico genera su propuesta **sin ver la del autor**, leyendo solo el
-contexto. Sin esto hay anclaje y el debate es teatro.
+In `produce`, the critic generates its proposal **without seeing the author's**, reading
+only the context. Without this you get anchoring, and the debate is theater.
 
-La ceguera es bidireccional y no depende de esconder archivos, sino del orden: el crítico
-corre primero, cuando en disco todavía no existe nada del autor; su salida queda
-**sellada** hasta que el autor entrega la suya. Recién ahí se revela.
+The blindness is bidirectional and does not depend on hiding files — it comes from
+ordering: the critic runs first, when nothing of the author's exists on disk yet, and its
+output stays **sealed** until the author submits theirs. Only then is it revealed.
 
-Efecto secundario, y es el más útil: **los puntos donde las dos propuestas ciegas difieren
-son el mapa exacto de lo que hay que decidir.** Donde coinciden, no hay debate que tener.
+The side effect is the most useful part: **the points where the two blind proposals differ
+are the exact map of what has to be decided.** Where they agree, there is no debate to
+have.
 
-### Admisibilidad de objeciones
+### Objection admissibility
 
-La aplica el validador, no la buena voluntad del modelo. Una objeción marcada como
-`blocker` que no cumpla la política **se degrada automáticamente a `minor`** y queda
-marcada en el documento final.
+The validator enforces it, not the model's good will. An objection marked `blocker` that
+does not meet the policy is **automatically downgraded to `minor`** and flagged as such in
+the final document.
 
-| Política | Una objeción es admisible si trae | Se usa para |
+| Policy | An objection is admissible if it carries | Used for |
 |---|---|---|
-| `external` | `evidence_url` + `real_world_use` + `alternative` | cuando solo vale evidencia del mundo real |
-| `local` | `location` (`file.ext`, opcionalmente `:línea`) + `failure_scenario` + `alternative` | revisar código o un diff |
-| `both` | al menos una de las dos | **default** para diseños y documentos |
+| `external` | `evidence_url` + `real_world_use` + `alternative` | when only real-world evidence counts |
+| `local` | `location` (`file.ext`, optionally `:line`) + `failure_scenario` + `alternative` | reviewing code or a diff |
+| `both` | at least one of the two | **default** for designs and documents |
 
-`external` es lo que convierte "mejores prácticas" genéricas en argumentos verificables:
-hay que nombrar una organización o un proyecto que lo corra en producción. **Nadie puede
-bloquear con retórica.**
+`external` is what turns generic "best practices" into verifiable arguments: you have to
+name an organization or a project that runs it in production. **Nobody gets to block with
+rhetoric.**
 
-Aun así, `both` es el default para debates de diseño, y la razón salió de un debate real.
-Bajo `external` un blocker exige una URL — pero una objeción estructural sobre código
-(*"este puerto filtra el framework web al dominio"*) es un hecho verificable que no vive
-en ningún blog. Exigir un enlace ahí mata argumentos correctos junto con la palabrería.
-`both` sigue exigiendo fundamento: evidencia externa **o** un fallo localizado. Lo que no
-exige es un hipervínculo.
+Even so, `both` is the default for design debates, and the reason came out of a real
+debate. Under `external`, a blocker demands a URL — but a structural objection about code
+(*"this port leaks the web framework into the domain"*) is a verifiable fact that lives in
+no blog post. Requiring a link there kills correct arguments along with the hand-waving.
+`both` still demands grounding: external evidence **or** a localized failure. What it does
+not demand is a hyperlink.
 
-### Ciclo de vida de las objeciones
+### Objection lifecycle
 
-Los turnos son inmutables. El estado de cada objeción no es un campo que se sobrescribe:
-es un **pliegue** sobre los turnos en orden cronológico. Quien levantó una objeción la
-cierra emitiendo un `objection_update` en un turno posterior.
+Turns are immutable. An objection's state is not a field that gets overwritten: it is a
+**fold** over the turns in chronological order. Whoever raised an objection closes it by
+emitting an `objection_update` in a later turn.
 
-Un update sobre una objeción ajena se descarta en el pliegue. **Solo el autor puede cerrar
-la suya** — y no porque el prompt lo pida, sino porque el algoritmo lo ignora.
+An update against someone else's objection is discarded in the fold. **Only the author can
+close their own** — and not because the prompt asks for it, but because the algorithm
+ignores anything else.
 
-### Convergencia
+### Convergence
 
-Se marca `agreed` solo si se cumplen las tres:
+`agreed` is only marked if all three hold:
 
-1. Último turno del autor con `verdict: agree`
-2. Último turno del crítico con `verdict: agree`
-3. Cero objeciones `blocker` abiertas según el pliegue
+1. The author's last turn has `verdict: agree`
+2. The critic's last turn has `verdict: agree`
+3. Zero open `blocker` objections according to the fold
 
-Cualquier otra cosa es `escalated`. **No hay ruta de código que produzca acuerdo
-silencioso.** Al agotarse las rondas con blockers abiertos no se fuerza el consenso: se
-registran las posiciones enfrentadas y decide un humano.
+Anything else is `escalated`. **There is no code path that produces silent agreement.**
+When the rounds run out with blockers still open, consensus is not forced: the opposing
+positions are recorded and a human decides.
 
 ---
 
-## Criterios congelados
+## Frozen criteria
 
-Es el concepto central. Una lista explícita y ponderada de **qué significa "mejor" para
-esta decisión concreta**, escrita **antes de que exista ninguna propuesta**, e inmutable
-durante el resto del run.
+This is the central concept. An explicit, weighted list of **what "better" means for this
+particular decision**, written **before any proposal exists**, and immutable for the rest
+of the run.
 
 ```markdown
-## Restricciones (pasa / no pasa)
-- Cumple PCI-DSS SAQ-A
-- No introduce un bus de mensajes nuevo
+## Constraints (pass / fail)
+- Meets PCI-DSS SAQ-A
+- Introduces no new message bus
 
-## Criterios (suman 100)
-- Coste de agregar la 2ª pasarela               30
-- Blast radius de un fallo en producción        25
-- Fit con el stack actual                       20
-- Mantenibilidad por un dev sin contexto de PSP 15
-- Coste operativo a 2 años                      10
+## Criteria (sum to 100)
+- Cost of adding the 2nd gateway                30
+- Blast radius of a production failure          25
+- Fit with the current stack                    20
+- Maintainable by a dev with no PSP context     15
+- Operating cost over 2 years                   10
 ```
 
-### Por qué existen
+### Why they exist
 
-**1. Sin criterios, "la mejor opción" no está definida.** Dos modelos optimizan cosas
-distintas sin decírtelo — uno elegancia, otro time-to-market — y su desacuerdo es
-irresoluble porque no están midiendo lo mismo. El debate deriva a estética y gana el que
-escribe más lindo.
+**1. Without criteria, "the best option" is undefined.** Two models optimize different
+things without telling you — one elegance, the other time-to-market — and their
+disagreement is unresolvable because they are not measuring the same thing. The debate
+drifts into aesthetics and whoever writes more prettily wins.
 
-**2. Los criterios escritos *después* se acomodan a la respuesta.** Este es el motivo de
-fondo. Si podés editarlos una vez que las propuestas están sobre la mesa, los vas a
-inclinar —sin querer— hacia la que ya te gustaba. Es correr el arco después del tiro.
-Congelarlos antes es el único mecanismo que lo impide, y es prestado de una idea que
-funciona: el **preregistro** en investigación, donde declarás qué vas a medir antes de
-mirar los datos, precisamente porque después es demasiado tarde para ser imparcial.
+**2. Criteria written *afterwards* accommodate the answer.** This is the deeper reason. If
+you can edit them once the proposals are on the table, you will tilt them — without
+meaning to — toward the one you already liked. It is moving the goalposts after the shot.
+Freezing them beforehand is the only mechanism that prevents it, and it is borrowed from an
+idea that works: **preregistration** in research, where you declare what you are going to
+measure before looking at the data, precisely because afterwards it is too late to be
+impartial.
 
-**3. Convierten un desacuerdo difuso en uno tratable.** Sin pesos, "no estoy de acuerdo"
-no lleva a ningún lado. Con pesos: *"yo pongo reversibilidad por encima de coste operativo
-y vos no"*. Eso es una discusión que se puede tener y que un humano arbitra en treinta
-segundos.
+**3. They turn a diffuse disagreement into a tractable one.** With no weights, "I disagree"
+leads nowhere. With weights: *"I rank reversibility above operating cost and you don't."*
+That is a discussion you can actually have, and one a human arbitrates in thirty seconds.
 
-**4. Son la mitad de la respuesta que vas a buscar dentro de dos años.** El documento no
-dice solo qué se decidió: dice **contra qué se estaba optimizando**. Muchas decisiones que
-hoy parecen malas fueron correctas bajo criterios que ya no valen. Sin los criterios
-registrados no podés distinguir "nos equivocamos" de "cambió el contexto", y son cosas muy
-distintas.
+**4. They are half of the answer you will come looking for in two years.** The document
+does not only say what was decided: it says **what it was being optimized against.** Plenty
+of decisions that look bad today were correct under criteria that no longer hold. Without
+the criteria on record you cannot tell "we were wrong" from "the context changed" — and
+those are very different things.
 
-### Restricciones ≠ criterios
+### Constraints ≠ criteria
 
-|  | Qué es | Cómo se evalúa | Si falla |
+|  | What it is | How it's evaluated | If it fails |
 |---|---|---|---|
-| **Restricción** | requisito duro | pasa / no pasa | **blocker automático** |
-| **Criterio** | compensación | 0–10 × peso | baja el puntaje |
+| **Constraint** | hard requirement | pass / fail | **automatic blocker** |
+| **Criterion** | trade-off | 0–10 × weight | lowers the score |
 
-*"Debe cumplir PCI-DSS"* no es un criterio con peso 25 — no existe cumplir PCI al 60%. Es
-una restricción, y una propuesta que la viola no "puntúa bajo": queda descalificada. Si la
-metés como criterio ponderado, una propuesta ilegal puede ganar compensando en las otras
-filas.
+*"Must meet PCI-DSS"* is not a criterion with weight 25 — there is no such thing as being
+60% PCI compliant. It is a constraint, and a proposal that violates it does not "score
+low": it is disqualified. Put it in as a weighted criterion and an illegal proposal can win
+by making up the difference in the other rows.
 
-### Qué es un buen criterio
+### What makes a good criterion
 
-**Nombra una consecuencia, no una técnica.**
-✅ *"Coste de agregar la 2ª pasarela"*
-❌ *"Grado de desacoplamiento vía inversión de dependencias"* — eso no es un criterio, es
-la respuesta disfrazada de pregunta. Ya decidiste, y el debate es una formalidad.
+**It names a consequence, not a technique.**
+✅ *"Cost of adding the 2nd gateway"*
+❌ *"Degree of decoupling via dependency inversion"* — that is not a criterion, it is the
+answer disguised as a question. You already decided, and the debate is a formality.
 
-**Discrimina.** Si todas las opciones puntúan parecido, no es un criterio: es una
-restricción o un adorno. *"Mantenibilidad"* a secas no discrimina; *"mantenible por un dev
-sin experiencia previa en pasarelas de pago"* sí.
+**It discriminates.** If every option scores about the same, it is not a criterion: it is a
+constraint or an ornament. *"Maintainability"* on its own does not discriminate;
+*"maintainable by a dev with no prior payment-gateway experience"* does.
 
-**Es observable.** Otra persona debería poder puntuarlo y llegar más o menos a lo mismo.
+**It is observable.** Someone else should be able to score it and land in roughly the same
+place.
 
-**Son cuatro a seis.** Con doce criterios de ocho puntos cada uno ninguno domina y los
-pesos dejan de significar algo. La escasez es lo que los hace decir la verdad.
+**There are four to six.** With twelve criteria worth eight points each, none dominates and
+the weights stop meaning anything. Scarcity is what makes them tell the truth.
 
-### Sobre los pesos y el puntaje
+### On the weights and the score
 
-Que sumen 100 no es burocracia: fuerza la conversación real. Subir uno obliga a bajar
-otro, y ahí descubrís qué te importa de verdad.
+Summing to 100 is not bureaucracy: it forces the real conversation. Raising one means
+lowering another, and that is where you find out what you actually care about.
 
-Ahora, con honestidad sobre el número final: **el puntaje ponderado no es una medición.**
-Cada lado puntúa 0–10 por criterio, el motor multiplica por los pesos —la aritmética es
-determinista, ningún modelo la hace— y sale un total. Ese total **no decide nada**.
+Now, honestly about the final number: **the weighted score is not a measurement.** Each
+side scores 0–10 per criterion, the engine multiplies by the weights — the arithmetic is
+deterministic, no model does it — and out comes a total. That total **decides nothing.**
 
-Su valor está en los **deltas**: donde los dos lados puntúan la *misma* opción muy
-distinto, ahí está el desacuerdo real, localizado en un criterio con nombre en vez de
-flotando en tres párrafos de prosa. **Es un localizador de desacuerdos, no un juez.**
+Its value is in the **deltas**: where the two sides score the *same* option very
+differently, that is where the real disagreement is, pinned to a named criterion instead of
+floating in three paragraphs of prose. **It is a disagreement locator, not a judge.**
 
-### Qué significa "congelado" en la práctica
+### What "frozen" means in practice
 
-No es una promesa, es un mecanismo:
+It is not a promise, it is a mechanism:
 
-1. Al congelar se calcula el **hash de `context.md`** y queda en `state.json`.
-2. El hash se verifica en cada transición. Si el archivo cambió, **el run se niega a
-   continuar**.
-3. Ambos lados reciben el **texto idéntico** de los criterios, en cada prompt.
-4. Ningún modelo puede proponer cambiarlos a mitad de camino.
+1. On freeze, the **hash of `context.md`** is computed and stored in `state.json`.
+2. The hash is verified on every transition. If the file changed, **the run refuses to
+   continue**.
+3. Both sides receive the **identical text** of the criteria, in every prompt.
+4. No model can propose changing them mid-run.
 
-### El escape
+### The escape hatch
 
-Congelar no puede significar *"seguí midiendo con la regla equivocada"*. A veces el debate
-revela que los criterios estaban mal — que te olvidaste de PCI. Un modelo puede levantar
-un **`criteria_challenge`**, y eso no es una objeción más: **aborta el run** con estado
-`criteria_rejected`. No se pliega al debate, no se negocia, no se parchea.
+Freezing cannot mean *"keep measuring with the wrong ruler."* Sometimes the debate reveals
+that the criteria were wrong — that you forgot about PCI. A model can raise a
+**`criteria_challenge`**, and that is not just another objection: it **aborts the run** with
+status `criteria_rejected`. It is not folded into the debate, not negotiated, not patched.
 
-Para corregir los criterios hay que **tirar el debate y volver a empezar.**
+To fix the criteria you have to **throw the debate away and start over.**
 
-Es deliberado. Cambiar el criterio nunca es imposible, pero siempre es caro y siempre
-queda visible. Si fuera barato sería la puerta trasera por la que vuelve exactamente el
-problema #2. Y como un debate son tres llamadas y diez minutos, el costo es real pero
-asumible.
+That is deliberate. Changing the criteria is never impossible, but it is always expensive
+and always visible. If it were cheap it would be the back door through which problem #2
+returns. And since a debate is three calls and ten minutes, the cost is real but bearable.
 
-### Quién los escribe
+### Who writes them
 
-En `produce`, el autor los redacta a partir del sujeto y del repositorio, y **te los
-muestra para que los confirmes o los edites**. Ese momento es el punto de no retorno.
-En `validate` se congelan solos y quedan impresos en la salida: si optimizó por lo
-equivocado, lo ves en el documento y relanzás.
+In `produce`, the author drafts them from the subject and the repository, and **shows them
+to you to confirm or edit**. That moment is the point of no return. In `validate` they are
+frozen automatically and printed in the output: if it optimized for the wrong thing, you
+see it in the document and relaunch.
 
 ---
 
-## Qué produce
+## What it produces
 
-Al cerrar, dos artefactos:
+On close, two artifacts:
 
-- **`decision.md`** — legible. Sujeto, criterios con sus pesos, posición final de cada
-  lado, puntaje ponderado, y la tabla completa de objeciones **incluidas las descartadas y
-  por qué**. Si escaló, las posiciones enfrentadas sin resolver.
-- **`result.json`** — para el proceso que venga después, que no debería tener que parsear
+- **`decision.md`** — readable. Subject, criteria with their weights, each side's final
+  position, the weighted score, and the full table of objections **including the discarded
+  ones and why**. If it escalated, the unresolved opposing positions.
+- **`result.json`** — for whatever process comes next, which should not have to parse
   markdown.
 
-El motor sale con **0 si `agreed` y 2 si `escalated`**, para encadenarlo sin leer nada.
+The engine exits **0 on `agreed` and 2 on `escalated`**, so you can chain it without
+reading anything.
 
-El output real no es el debate: es **la tabla de objeciones descartadas y su motivo**. Eso
-es lo que responde la pregunta de dentro de dos años, cuando alguien quiera saber por qué
-no se usó la opción obvia. Por eso el documento se genera siempre, incluso sin acuerdo.
+The real output is not the debate: it is **the table of discarded objections and the reason
+each was discarded.** That is what answers the question two years from now, when someone
+wants to know why the obvious option wasn't used. That is why the document is always
+generated, even without agreement.
 
 ---
 
-## Persistencia
+## Persistence
 
-Dos cosas distintas que no hay que confundir:
+Two different things not to be confused:
 
-| | Qué es | Dónde | Vida |
+| | What it is | Where | Lifetime |
 |---|---|---|---|
-| **Estado de trabajo** | `state.json`, turnos, log, prompts, salidas crudas | `.debate/<slug>/` | desechable |
-| **Salida** | `decision.md`, `result.json` | ahí mismo, o donde digas con `--out` | tuya |
+| **Working state** | `state.json`, turns, log, prompts, raw outputs | `.debate/<slug>/` | disposable |
+| **Output** | `decision.md`, `result.json` | right there, or wherever you say with `--out` | yours |
 
 ```
 .debate/<slug>/
-  state.json        nodo actual + contadores. Solo lo escribe el motor
-  context.md        criterios congelados. Se escribe una vez
-  subject/          el sujeto materializado — snapshot tomado en init
-  .held/            salida sellada de la ronda 0 (solo en produce)
+  state.json        current node + counters. Only the engine writes it
+  context.md        the frozen criteria. Written once
+  subject/          the materialized subject — snapshot taken at init
+  .held/            sealed round 0 output (produce only)
   rounds/
-    r0-critic.json  turnos. Inmutables una vez escritos
+    r0-critic.json  turns. Immutable once written
     r0-author.json
-    *.prompt.md     lo que se le mandó al crítico, textual
-    *.raw           lo que devolvió, sin tocar
-  bus.jsonl         log append-only de transiciones
-  decision.md       ┐ solo al cerrar
+    *.prompt.md     what was sent to the critic, verbatim
+    *.raw           what it returned, untouched
+  bus.jsonl         append-only log of transitions
+  decision.md       ┐ only on close
   result.json       ┘
 ```
 
-**El sujeto se congela en `init`.** Para `diff:` se guarda un snapshot: seguís commiteando
-durante el debate y el debate sigue siendo contra lo mismo. Sin esto, el crítico objeta en
-la ronda 1 un código que en la ronda 2 ya no existe, y nada de lo que dijo es verificable.
+**The subject is frozen at `init`.** For `diff:` a snapshot is stored: you keep committing
+during the debate and the debate keeps being against the same thing. Without this, the
+critic objects in round 1 to code that no longer exists in round 2, and nothing it said is
+verifiable.
 
-**`state.json` es una caché, no la verdad.** La verdad son los turnos y el log. Si se
-corrompe o matás el proceso a la mitad, se reconstruye. Si se cae la sesión en la ronda 2,
-`debate status` te dice el estado exacto y cuál es el comando siguiente.
+**`state.json` is a cache, not the truth.** The truth is the turns and the log, and
+everything in `state.json` is derivable from them. Deriving it is manual for now — there is
+no `debate repair` yet. What does work: if the session dies in round 2, `debate status`
+tells you the exact state and what the next command is.
 
-`init` sobre un slug existente **borra el directorio y arranca limpio**, sin archivar nada
-— salvo que haya un debate a medio terminar, único caso en que pregunta. Nada se commitea
-por defecto: `.debate/` se autoignora y `decision.md` se borra con `rm` cuando ya lo
-consumiste.
+`init` over an existing slug **deletes the directory and starts clean**, archiving nothing —
+unless there is a half-finished debate, the one case where it asks. Nothing is committed by
+default: `.debate/` self-ignores and `decision.md` is deleted with `rm` once you've consumed
+it.
 
 ---
 
-## Instalación
+## Installation
 
-Desde Claude Code, una vez publicado el repo:
+From Claude Code:
 
 ```
-/plugin marketplace add <url-de-este-repo>
+/plugin marketplace add kynetra/debate-ai
 /plugin install kynetra-debate@kynetra
 ```
 
-Para probarlo sin publicar nada, el marketplace acepta una ruta local:
+To try it without publishing anything, the marketplace also accepts a local path:
 
 ```
-/plugin marketplace add /ruta/a/debate-ai
+/plugin marketplace add /path/to/debate-ai
 /plugin install kynetra-debate@kynetra
 ```
 
-Nivel de usuario: se instala una vez y existe en todos tus proyectos. El motor va
-vendorizado dentro del plugin — **sin `npm install`, sin dependencias, sin binario global,
-sin PATH**. Lo único por proyecto es lo que genera.
+User level: install once and it exists in all your projects. The engine is vendored inside
+the plugin — **no `npm install`, no dependencies, no global binary, no PATH**. The only
+per-project thing is what it generates.
 
-### Requisitos
+### Requirements
 
-- **Node 22 o superior** (usa `fs.globSync`).
-- **El CLI de la contraparte instalado, en el PATH y autenticado.** Con el adaptador por
-  defecto eso es [Antigravity CLI](https://antigravity.google) (`agy`). No hay nada que
-  configurar en el proyecto: alcanza con que `agy models` responda y que el modelo
-  configurado aparezca en esa lista.
-- **Git**, solo para `--source diff:`.
+- **Node 22 or newer** (it uses `fs.globSync`).
+- **The counterpart's CLI installed, on the PATH and authenticated.** With the default
+  adapter that is [Antigravity CLI](https://antigravity.google) (`agy`). There is nothing
+  to configure in the project: it is enough that `agy models` answers and that the
+  configured model shows up in that list.
+- **Git**, only for `--source diff:`.
 
-La cuota del proveedor es de cada quien. Un debate consume tres llamadas en el camino
-feliz y seis como techo, así que al repartirlo en un equipo **cada persona necesita su
-propia instalación autenticada** — el plugin no puede resolverlo por ellos.
+Provider quota is each person's own. A debate consumes three calls on the happy path and
+six as a ceiling, so when you spread it across a team **each person needs their own
+authenticated installation** — the plugin cannot solve that for them.
 
-El motor invoca siempre a la contraparte con `--mode plan`, de modo que **no puede escribir
-en tu repositorio** aunque reciba acceso de lectura para poder fundamentar sus objeciones.
+The engine always invokes the counterpart with `--mode plan`, so it **cannot write to your
+repository** even though it gets read access in order to ground its objections.
 
-Comprobá la instalación con:
+Check the installation with:
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/bin/debate.mjs" doctor
 ```
 
-## Uso
+## Usage
 
-No hay comandos que aprender. Le decís a Claude Code lo que necesitás:
+There are no commands to learn. You tell Claude Code what you need:
 
-> *"necesito decidir cómo implementar pagos en .NET, desacoplado de la pasarela"*
-> *"revisá los cambios de esta rama antes de que abra el PR"*
-> *"validá `docs/proceso-onboarding.md`"*
+> *"I need to decide how to implement payments in .NET, decoupled from the gateway"*
+> *"review this branch's changes before I open the PR"*
+> *"validate `docs/onboarding-process.md`"*
 
-La forma, el sujeto y la política de evidencia se infieren. Solo se te pregunta cuando la
-ambigüedad es de fondo — *"¿reviso el código de pagos que ya existe, o propongo un
-rediseño?"* — nunca por sintaxis.
+The shape, the subject and the evidence policy are inferred. You only get asked when the
+ambiguity is substantive — *"do I review the payments code that already exists, or propose
+a redesign?"* — never about syntax.
 
-Los flags existen y son estables, porque son el contrato del motor: es lo que hace un run
-reproducible, testeable y llamable desde CI sin un humano delante.
+The flags exist and are stable, because they are the engine's contract: they are what makes
+a run reproducible, testable, and callable from CI with no human in front of it.
+
+### Configuration
+
+Nothing has to be configured to run: every knob has a default. Precedence is **defaults →
+`debate.config.json` in the project root → environment → CLI flags**, later winning. An
+unknown key in the file is an error rather than silently ignored — a typo in a budget or a
+round cap is exactly the kind of thing you find out about too late.
+
+| Key | Default | Environment | Flag |
+|---|---|---|---|
+| `home` | `.debate` | `DEBATE_HOME` | `--home` |
+| `provider` | `agy` | `DEBATE_PROVIDER` | `--provider` |
+| `model` | `gemini-3.1-pro-high` | `DEBATE_MODEL` | `--model` |
+| `effort` | `high` | `DEBATE_EFFORT` | — |
+| `timeout` | `5m` per call — `90s`, `5m`, `1h` | `DEBATE_TIMEOUT` | — |
+| `max_rounds` | `3` | `DEBATE_MAX_ROUNDS` | `--rounds` |
+| `budget` | `6` provider calls, a hard cap | `DEBATE_BUDGET` | `--budget` |
+| `max_repairs` | `1` retry when a payload does not validate | — | — |
+| `output_language` | `auto`, which reads the language of `context.md` — `es` or `en` to force it | `DEBATE_LANG` | `--lang` |
+| `subject_max_bytes` | `16000` | — | — |
+| `subject_max_lines` | `600` | — | — |
+
+Raising the subject limits is almost always the wrong move: the subject travels inside every
+prompt, and a prompt has to fit in a single command-line argument. Narrow the subject
+instead.
+
+The rest are per-run flags, not configuration, because they describe one debate:
+
+| Flag | Where | What it does |
+|---|---|---|
+| `--shape produce\|validate` | `init` | which form of debate |
+| `--source text:\|file:\|diff:\|glob:` | `init` | how the subject is collected |
+| `--evidence external\|local\|both` | `init` | overrides the policy inferred from the source |
+| `--slug <name>` | any | names the run; otherwise it is derived from the subject, and later commands read `.debate/.current` |
+| `--force` | `init` | wipe a half-finished run without asking |
+| `--out <path>` | `init` | where `close` writes `decision.md` — given at `init` and remembered, not passed to `close` |
+
+To exercise the protocol without spending quota, point the engine at the mock provider and
+a script holding the critic's turns in order:
+
+```bash
+DEBATE_PROVIDER=mock DEBATE_MOCK_SCRIPT=./script.json node bin/debate.mjs turn
+```
 
 ---
 
-## Limitación honesta
+## An honest limitation
 
-La contraparte no es un par idéntico. Su valor está en el **recall de objeciones**:
-encuentra agujeros que el autor no se iba a hacer solo, porque viene de otro corpus y
-otros sesgos. **No es un juez.** La ponderación final y la firma del documento siguen
-siendo tuyas.
+The counterpart is not an identical peer. Its value is in **objection recall**: it finds
+holes the author was never going to find alone, because it comes from a different corpus
+and different biases. **It is not a judge.** The final weighing and the signature on the
+document are still yours.
 
-Y no pongas del otro lado un modelo de la misma familia para "nivelar": sería la misma
-familia discutiendo consigo misma. La diversidad de familia es todo el punto.
+And don't put a model from the same family on the other side to "level the field": that
+would be one family arguing with itself. Family diversity is the whole point.

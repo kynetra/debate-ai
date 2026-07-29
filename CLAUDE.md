@@ -5,11 +5,15 @@ contradictorio contra un modelo de otra familia, bajo un protocolo determinista,
 un documento de decisión. El README explica el **qué** y el **por qué**; esto es lo que hace
 falta saber para **modificarlo**.
 
+`README.md` es la portada en inglés y `README.es.md` la versión en español. **Son el mismo
+documento en dos idiomas: un cambio de contenido va en los dos**, con la misma estructura de
+encabezados. Hay un selector de idioma en la primera línea de cada uno.
+
 ## Ejecutar
 
 ```bash
 node bin/debate.mjs doctor          # verifica proveedor y modelo
-node --test "test/*.test.mjs"       # 65 tests, sin red ni cuota
+node --test "test/*.test.mjs"       # 67 tests, sin red ni cuota
                                     # el glob es necesario: node --test test/ falla en Windows
 ```
 
@@ -83,8 +87,10 @@ Luego commit, `git tag -a vX.Y.Z`, y `git push origin master --follow-tags`.
 Ejercitado contra el proveedor real: `text:` en dos debates de arquitectura que convergieron,
 y `diff:` en un code review que convergió. `file:` y `glob:` solo con mock.
 
-**Pendiente:** README en inglés para el repo público · una segunda contraparte (todo el
-diseño la contempla, ninguna se probó) · `debate repair` está descrito pero no implementado.
+**Pendiente:** una segunda contraparte (todo el diseño la contempla, ninguna se probó) ·
+`debate repair`, que reconstruiría `state.json` desde los turnos y el bus: los ingredientes
+están (`readTurns`, `busRead`), el comando no, y el README dice explícitamente que todavía no
+existe · ejercitar `file:` y `glob:` contra el proveedor real.
 
 ## Cómo se trabaja acá
 

@@ -14,7 +14,7 @@ import {
   assertFrozen, busAppend, busRead, debateDir, layout, prepareDir, readJson, readSubject,
   readTurns, sha256, turnPath, writeJsonAtomic, STATE_VERSION,
 } from '../src/store.mjs'
-import { acceptTurn, TurnRejected } from '../src/validate.mjs'
+import { acceptTurn, EVIDENCE_POLICIES, TurnRejected } from '../src/validate.mjs'
 import {
   candidatesFor, defaultEvidencePolicy, deriveSlug, materialize, parseSource, writeSubject,
 } from '../src/subject.mjs'
@@ -196,6 +196,14 @@ async function cmdInit(flags) {
   if (!flags.source) die(`--source is required (text: file: diff: glob:)`)
 
   const source = parseSource(flags.source)
+  // Checked here, next to --shape, because the alternative is where it used to
+  // fail: init accepted the typo, printed it as the policy, froze the criteria,
+  // and only then died at the first turn -- by which point the hand-written
+  // criteria were gone with the re-init.
+  const evidence = flags.evidence ?? defaultEvidencePolicy(source.kind)
+  if (!EVIDENCE_POLICIES[evidence])
+    die(`--evidence must be one of ${Object.keys(EVIDENCE_POLICIES).join(', ')} — got '${evidence}'`)
+
   const slug = flags.slug ?? deriveSlug(source, CWD)
   const dir = debateDir(CWD, config.home, slug)
   const paths = layout(dir)
@@ -215,7 +223,7 @@ async function cmdInit(flags) {
     subject: meta,
     subject_sha256: meta.sha256,
     criteria_sha256: null,
-    evidence_policy: flags.evidence ?? defaultEvidencePolicy(source.kind),
+    evidence_policy: evidence,
     language: config.output_language,
     provider: config.provider,
     model: config.model,
@@ -617,7 +625,12 @@ const command = positional.shift()
 
 if (!command || flags.help) {
   console.log(USAGE)
-  process.exit(command ? 0 : 1)
+  // `--help` is a request, and a served request exits 0. Only a bare invocation
+  // with nothing to serve is a usage error. This used to be `command ? 0 : 1`,
+  // which keyed off the wrong thing: `--help` carries no positional command, so
+  // asking for help exited 1. Invisible to a human reading the terminal, fatal
+  // for a `help:` target in a Makefile or a CI smoke check.
+  process.exit(flags.help ? 0 : 1)
 }
 if (!COMMANDS[command]) die(`unknown command '${command}'\n\n${USAGE}`)
 

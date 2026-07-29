@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "kynetra",
+  "description": "Kynetra tooling for Claude Code",
+  "owner": {
+    "name": "Kynetra"
+  },
+  "plugins": [
+    {
+      "name": "kynetra-debate",
+      "description": "Adversarial debate between two models from different families, under a deterministic protocol. Produces a decision document with the objections, the discarded ones and why.",
+      "author": {
+        "name": "Kynetra"
+      },
+      "category": "workflow",
+      "source": "./",
+      "license": "MIT"
+    }
+  ]
+}

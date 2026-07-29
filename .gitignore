@@ -1,0 +1,7 @@
+# Working state of debates run inside this repo. The engine also drops a
+# self-ignoring .gitignore into .debate/, so this is belt and braces.
+.debate/
+
+node_modules/
+*.log
+*.tmp

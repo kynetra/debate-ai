@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "debate/result.json",
+  "title": "Debate result",
+  "description": "Machine-readable outcome, written next to decision.md on close. Whatever runs after the debate reads this; it should never have to parse markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slug", "status", "shape", "rounds_used", "calls_used", "decision_path"],
+  "properties": {
+    "slug": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["agreed", "escalated", "criteria_rejected", "aborted"]
+    },
+    "shape": { "type": "string", "enum": ["produce", "validate"] },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "sha256"],
+      "properties": {
+        "source": { "type": "string" },
+        "sha256": { "type": "string" },
+        "bytes": { "type": "integer" },
+        "lines": { "type": "integer" }
+      }
+    },
+    "criteria_sha256": { "type": "string" },
+    "evidence_policy": { "type": "string", "enum": ["external", "local", "both"] },
+    "rounds_used": { "type": "integer" },
+    "max_rounds": { "type": "integer" },
+    "calls_used": { "type": "integer" },
+    "budget": { "type": "integer" },
+    "usage": {
+      "type": "object",
+      "description": "Real provider cost, summed across calls.",
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": { "type": "integer" },
+        "output_tokens": { "type": "integer" },
+        "thinking_tokens": { "type": "integer" },
+        "total_tokens": { "type": "integer" }
+      }
+    },
+    "verdicts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "author": { "type": "string" },
+        "critic": { "type": "string" }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "description": "candidate -> { author_total, critic_total, delta, per_criterion }. Computed by the engine; a locator for disagreement, not a verdict.",
+      "additionalProperties": true
+    },
+    "decision_summary": { "type": "string" },
+    "open_blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "author", "claim"],
+        "properties": {
+          "id": { "type": "string" },
+          "author": { "type": "string" },
+          "claim": { "type": "string" },
+          "alternative": { "type": "string" }
+        }
+      }
+    },
+    "objections_total": { "type": "integer" },
+    "objections_resolved": { "type": "integer" },
+    "objections_demoted": {
+      "type": "integer",
+      "description": "Raised as blocker, demoted by the validator for failing the evidence policy."
+    },
+    "criteria_challenge": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    },
+    "decision_path": { "type": "string" },
+    "closed_at": { "type": "string" }
+  }
+}

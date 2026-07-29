@@ -1,0 +1,18 @@
+{
+  "name": "kynetra-debate",
+  "description": "Submit a design, a document or a diff to an adversarial debate between two models from different families, under a deterministic protocol, and get a decision document with the objections and how each was resolved.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Kynetra"
+  },
+  "homepage": "https://github.com/kynetra/debate-ai",
+  "license": "MIT",
+  "keywords": [
+    "debate",
+    "architecture",
+    "decision",
+    "adr",
+    "code-review",
+    "multi-model"
+  ]
+}

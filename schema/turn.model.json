@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "debate/turn.model.json",
+  "title": "Debate turn (model-facing)",
+  "description": "What a participant is asked to produce. The engine stamps `round`, `author` and every objection `id` on receipt -- a model must never be able to claim a round it is not in, nor mint or reuse an objection id. Enum values and property names are canonical English regardless of the configured output language; only free-text fields are localized.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["role", "verdict", "summary"],
+  "properties": {
+    "role": {
+      "type": "string",
+      "enum": ["proposal", "critique", "rebuttal", "verdict"]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["agree", "partial", "disagree"]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Two or three sentences. The position, stated plainly. Localized."
+    },
+    "proposal": {
+      "type": "string",
+      "description": "The full proposal, in markdown. Required when role is `proposal`. Localized."
+    },
+    "objections": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "severity", "alternative"],
+        "properties": {
+          "claim": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What is wrong, specifically. Localized."
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["blocker", "major", "minor"]
+          },
+          "alternative": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A concrete alternative. An objection without one is not a blocker, it is a complaint. Localized."
+          },
+          "evidence_url": {
+            "type": "string",
+            "description": "Required under the `external` evidence policy."
+          },
+          "real_world_use": {
+            "type": "string",
+            "description": "An organization or OSS project running this in production. Required under the `external` policy. Localized."
+          },
+          "location": {
+            "type": "string",
+            "description": "`path/to/file.ext:line`, inside the frozen subject. Required under the `local` policy."
+          },
+          "failure_scenario": {
+            "type": "string",
+            "description": "Concrete inputs or state that produce the wrong outcome. Required under the `local` policy. Localized."
+          }
+        }
+      }
+    },
+    "objection_updates": {
+      "type": "array",
+      "default": [],
+      "description": "Changes to objections raised in earlier turns. Only updates to your OWN objections are applied; the rest are discarded by the fold and logged.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "resolved", "note"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(author|critic)-r[0-9]+-[0-9]{2}$"
+          },
+          "resolved": { "type": "boolean" },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why it is resolved, or why it still stands. Localized."
+          }
+        }
+      }
+    },
+    "concessions": {
+      "type": "array",
+      "default": [],
+      "items": { "type": "string" },
+      "description": "Points conceded to the other side. Localized."
+    },
+    "scores": {
+      "type": "object",
+      "description": "candidate id -> criterion key -> 0..10. Both the candidate ids and the criterion keys are supplied in the prompt and must be used verbatim. The engine does the weighting; do not compute totals.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "constraint_violations": {
+      "type": "array",
+      "default": [],
+      "description": "Constraints are pass/fail, not tradeoffs. A violation becomes a blocker automatically.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["constraint", "candidate", "explanation"],
+        "properties": {
+          "constraint": { "type": "string" },
+          "candidate": { "type": "string" },
+          "explanation": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "criteria_challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Raise ONLY if the frozen criteria cannot measure this decision at all -- a missing criterion that changes the answer, not one you would have weighted differently. This aborts the run; it is not a way to argue.",
+      "required": ["reason", "missing"],
+      "properties": {
+        "reason": { "type": "string", "minLength": 1 },
+        "missing": { "type": "string", "minLength": 1 }
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "default": [],
+      "items": { "type": "string" }
+    }
+  }
+}

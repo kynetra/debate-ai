@@ -4,13 +4,15 @@ Somete cualquier sujeto —un diseño, un documento, un diff— a un debate cont
 entre dos modelos de familias distintas, bajo un protocolo determinista, y produce un
 documento de decisión con las objeciones y su resolución.
 
-> **Estado: v0.1.0 — funciona, poco rodaje.** El protocolo corre de punta a punta y se
-> validó con un debate real contra Gemini 3.1 Pro vía Antigravity CLI: 3 llamadas,
-> 2 rondas, convergencia. 43 tests, sin dependencias.
+> **Estado: v0.1.2 — funciona, poco rodaje.** Dos debates reales convergieron contra
+> Gemini 3.1 Pro vía Antigravity CLI: una decisión de arquitectura de pagos en .NET y una
+> de sincronización offline en Flutter. 58 tests, sin dependencias, instalado y verificado
+> como plugin.
 >
-> Lo que todavía no tiene es kilometraje: **una** contraparte probada (`agy`), y la
-> instalación como plugin no se ha verificado en una máquina limpia. Si algo falla, es
-> más probable que sea ahí.
+> Lo que todavía no tiene es kilometraje. **Una sola contraparte probada** (`agy`). El
+> camino `validate --source diff:` —el code review— no se ha ejercitado contra el proveedor
+> real. Y usarlo en serio encontró 12 defectos en dos sesiones, así que asumí que quedan
+> más: si algo falla, lo más probable es que sea en un camino que nadie recorrió todavía.
 
 ---
 
@@ -336,8 +338,21 @@ Nivel de usuario: se instala una vez y existe en todos tus proyectos. El motor v
 vendorizado dentro del plugin — **sin `npm install`, sin dependencias, sin binario global,
 sin PATH**. Lo único por proyecto es lo que genera.
 
-Requisitos: Node 22 o superior (usa `fs.globSync`) y el CLI de la contraparte en el PATH.
-Git solo hace falta para `--source diff:`.
+### Requisitos
+
+- **Node 22 o superior** (usa `fs.globSync`).
+- **El CLI de la contraparte instalado, en el PATH y autenticado.** Con el adaptador por
+  defecto eso es [Antigravity CLI](https://antigravity.google) (`agy`). No hay nada que
+  configurar en el proyecto: alcanza con que `agy models` responda y que el modelo
+  configurado aparezca en esa lista.
+- **Git**, solo para `--source diff:`.
+
+La cuota del proveedor es de cada quien. Un debate consume tres llamadas en el camino
+feliz y seis como techo, así que al repartirlo en un equipo **cada persona necesita su
+propia instalación autenticada** — el plugin no puede resolverlo por ellos.
+
+El motor invoca siempre a la contraparte con `--mode plan`, de modo que **no puede escribir
+en tu repositorio** aunque reciba acceso de lectura para poder fundamentar sus objeciones.
 
 Comprobá la instalación con:
 

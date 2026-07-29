@@ -33,6 +33,29 @@ const LABELS = {
     authorScore: 'Author',
     criticScore: 'Critic',
     widestGap: 'Widest gap',
+    chronology: 'How the debate unfolded',
+    chronologyNote:
+      'Reconstructed from the append-only log. Participants are named by role, not by model: the counterpart is a configurable adapter.',
+    tWhen: 'Elapsed',
+    tWho: 'Who',
+    tStep: 'Step',
+    tVerdict: 'Verdict',
+    tWhat: 'What moved',
+    engine: 'engine',
+    notes: {
+      subject: (n) => (n.source ? `subject: ${n.source}` : 'initialized'),
+      frozen: () => 'criteria frozen',
+      rejected: (n) => `turn refused by the validator, retried (attempt ${n.attempt})`,
+      provider_failed: (n) => `the counterpart call failed, retried (attempt ${n.attempt})`,
+      closed: (n) => `closed as ${n.status ?? 'unknown'}`,
+      blind_sealed: () => 'proposed blind, sealed',
+      unsealed: () => "submitting unsealed the counterpart's proposal",
+      raised: (n) => `raised ${n.count} objection(s)${n.demoted > 0 ? `, ${n.demoted} demoted` : ''}`,
+      closed_objections: (n) => `closed ${n.ids.join(', ')}`,
+      kept_open: (n) => `kept ${n.ids.join(', ')} open`,
+      conceded: (n) => `conceded ${n.count} point(s)`,
+      criteria_challenged: () => 'challenged the frozen criteria',
+    },
     objections: 'Objections and their resolution',
     id: 'ID',
     severity: 'Severity',
@@ -80,6 +103,30 @@ const LABELS = {
     authorScore: 'Autor',
     criticScore: 'Crítico',
     widestGap: 'Mayor brecha',
+    chronology: 'Cómo se desarrolló el debate',
+    chronologyNote:
+      'Reconstruido desde el log append-only. Los participantes se nombran por su rol, no por el modelo: la contraparte es un adaptador configurable.',
+    tWhen: 'Transcurrido',
+    tWho: 'Quién',
+    tStep: 'Paso',
+    tVerdict: 'Veredicto',
+    tWhat: 'Qué se movió',
+    engine: 'motor',
+    notes: {
+      subject: (n) => (n.source ? `sujeto: ${n.source}` : 'inicializado'),
+      frozen: () => 'criterios congelados',
+      rejected: (n) => `turno rechazado por el validador, reintentado (intento ${n.attempt})`,
+      provider_failed: (n) => `la llamada a la contraparte falló, reintentada (intento ${n.attempt})`,
+      closed: (n) => `cerrado como ${n.status ?? 'desconocido'}`,
+      blind_sealed: () => 'propuso a ciegas, sellado',
+      unsealed: () => 'al entregar se destrabó la propuesta de la contraparte',
+      raised: (n) =>
+        `levantó ${n.count} objeción(es)${n.demoted > 0 ? `, ${n.demoted} degradada(s)` : ''}`,
+      closed_objections: (n) => `cerró ${n.ids.join(', ')}`,
+      kept_open: (n) => `dejó abierta(s) ${n.ids.join(', ')}`,
+      conceded: (n) => `concedió ${n.count} punto(s)`,
+      criteria_challenged: () => 'impugnó los criterios congelados',
+    },
     objections: 'Objeciones y su resolución',
     id: 'ID',
     severity: 'Severidad',
@@ -107,7 +154,7 @@ const LABELS = {
   },
 }
 
-export function renderDecision({ state, context, ledger, convergence, turns, lang = 'es' }) {
+export function renderDecision({ state, context, ledger, convergence, turns, timeline = [], lang = 'es' }) {
   const t = LABELS[lang] ?? LABELS.en
   const out = []
   const last = (author) => [...turns].reverse().find((turn) => turn.author === author)
@@ -139,6 +186,9 @@ export function renderDecision({ state, context, ledger, convergence, turns, lan
 
   const scoreBlock = renderScores(ledger.scores, t)
   if (scoreBlock) out.push(...scoreBlock)
+
+  const chronology = renderChronology(timeline, t)
+  if (chronology) out.push(...chronology)
 
   out.push(`## ${t.objections}`, '')
   if (ledger.objections.length === 0) {
@@ -180,6 +230,43 @@ export function renderDecision({ state, context, ledger, convergence, turns, lan
   out.push('---', '', `_${t.generated} ${t.trace}: \`${state.slug}/bus.jsonl\`_`)
   return out.join('\n') + '\n'
 }
+
+/**
+ * The chronology, including the attempts that failed.
+ *
+ * A record that showed only the successful turns would read as if the debate had
+ * gone smoothly, which is a quiet way of lying about how a decision was reached.
+ */
+function renderChronology(timeline, t) {
+  if (timeline.length === 0) return null
+
+  const who = (entry) => {
+    if (entry.actor === 'author') return `**${t.author}**`
+    if (entry.actor === 'critic') return `**${t.critic}**`
+    return `_${t.engine}_`
+  }
+
+  const out = [`## ${t.chronology}`, '', t.chronologyNote, '']
+  out.push(`| ${t.tWhen} | ${t.tWho} | ${t.tStep} | ${t.tVerdict} | ${t.tWhat} |`)
+  out.push('|---|---|---|---|---|')
+  for (const entry of timeline) {
+    const step = entry.round != null && entry.role ? `r${entry.round} ${entry.role}` : entry.event
+    out.push(
+      `| ${entry.elapsed} | ${who(entry)} | ${step} | ${entry.verdict ?? '—'} | ${cell(describeNotes(entry.notes, t))} |`
+    )
+  }
+  out.push('')
+  return out
+}
+
+/** Turns the timeline's structured notes into the document's language. */
+export function describeNotes(notes, labels) {
+  return (notes ?? [])
+    .map((note) => labels.notes?.[note.code]?.(note) ?? note.code)
+    .join('; ')
+}
+
+export const LABELS_FOR = (lang) => LABELS[lang] ?? LABELS.en
 
 function renderScores(scores, t) {
   const entries = Object.entries(scores ?? {}).filter(

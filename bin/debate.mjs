@@ -7,10 +7,11 @@ import { loadConfig } from '../src/config.mjs'
 import { parseContext } from '../src/criteria.mjs'
 import { assertTransition, exhausted, nextStep } from '../src/machine.mjs'
 import { blindPrompt, critiquePrompt } from '../src/prompts.mjs'
-import { buildResult, renderDecision } from '../src/render.mjs'
+import { buildTimeline } from '../src/timeline.mjs'
+import { buildResult, describeNotes, LABELS_FOR, renderDecision } from '../src/render.mjs'
 import { AUTHOR, CRITIC, converge, fold } from '../src/ledger.mjs'
 import {
-  assertFrozen, busAppend, debateDir, layout, prepareDir, readJson, readSubject,
+  assertFrozen, busAppend, busRead, debateDir, layout, prepareDir, readJson, readSubject,
   readTurns, sha256, turnPath, writeJsonAtomic, STATE_VERSION,
 } from '../src/store.mjs'
 import { acceptTurn, TurnRejected } from '../src/validate.mjs'
@@ -443,13 +444,14 @@ function cmdClose(flags) {
   const turns = readTurns(paths)
   const ledger = fold(turns, context)
   const convergence = converge(ledger)
+  const timeline = buildTimeline(busRead(paths), turns)
 
   const lang = state.language === 'auto' ? context.language : state.language
   const decisionPath = state.out ? resolve(CWD, state.out) : paths.decision
 
   writeFileSync(
     decisionPath,
-    renderDecision({ state, context: context.raw, ledger, convergence, turns, lang }),
+    renderDecision({ state, context: context.raw, ledger, convergence, turns, timeline, lang }),
     'utf8'
   )
   state.phase = to
@@ -458,7 +460,7 @@ function cmdClose(flags) {
   writeJsonAtomic(paths.result, buildResult({ state, ledger, convergence, decisionPath, turns }))
   busAppend(paths, { event: 'close', status: convergence.status })
 
-  printSummary({ state, paths, ledger, convergence, decisionPath })
+  printSummary({ state, paths, ledger, convergence, decisionPath, timeline })
 
   // Loud failure on purpose: this is what lets the debate gate something.
   process.exit(convergence.status === 'agreed' ? 0 : 2)
@@ -475,9 +477,13 @@ function cmdClose(flags) {
  */
 const clamp = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
-function printSummary({ state, paths, ledger, convergence, decisionPath }) {
+function printSummary({ state, paths, ledger, convergence, decisionPath, timeline = [] }) {
   const rule = '─'.repeat(74)
   const row = (label, value) => console.log(`  ${label.padEnd(13)}${value}`)
+
+  // Roles, never model names. Swapping the counterpart adapter must not make the
+  // chronology wrong.
+  const ACTOR = { author: 'author ', critic: 'critic ' }
 
   console.log(`\n${rule}`)
   console.log(`  DEBATE CLOSED — ${convergence.status.toUpperCase()}`)
@@ -497,6 +503,18 @@ function printSummary({ state, paths, ledger, convergence, decisionPath }) {
       `${state.calls_used}/${state.budget}  (${state.usage?.total_tokens ?? 0} tokens)`
   )
   console.log()
+
+  if (timeline.length > 0) {
+    timeline.forEach((entry, i) => {
+      const step = entry.round != null && entry.role ? `r${entry.round} ${entry.role}` : entry.event
+      row(
+        i === 0 ? 'timeline' : '',
+        `${entry.elapsed.padStart(5)}  ${(ACTOR[entry.actor] ?? 'engine ').padEnd(8)}` +
+          `${step.padEnd(14)}${(entry.verdict ?? '').padEnd(9)}${clamp(describeNotes(entry.notes, LABELS_FOR('en')), 72)}`
+      )
+    })
+    console.log()
+  }
 
   const c = ledger.counts
   row(
